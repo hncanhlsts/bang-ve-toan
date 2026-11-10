@@ -435,6 +435,8 @@ textarea.cin{resize:vertical;font:14px ui-monospace,Consolas,monospace}
 .pop .tb.albtn svg{width:24px;height:24px;flex:none}
 .pop .tb.albtn:disabled{opacity:.35;pointer-events:none}
 #popAlign .row{display:flex;gap:12px;margin-top:8px;font-size:13px}
+/* hướng dẫn mở PowerPoint, Word */
+#ofDlg .steps{margin:8px 0 8px 22px;padding:0;display:grid;gap:6px;line-height:1.45}
 
 /* Cắt ghép hình phẳng */
 dialog.wide{width:min(780px,calc(100% - 32px))}
@@ -577,10 +579,12 @@ dialog.wide{width:min(780px,calc(100% - 32px))}
   </div>
 
   <div class="pop" id="popMenu" hidden>
+    <button type="button" class="item" id="mNewDoc">Tạo bài vẽ mới (Ctrl+N)</button>
     <button type="button" class="item" id="mOpenDoc" hidden>Mở bài vẽ… (Ctrl+O)</button>
     <button type="button" class="item" id="mSaveDoc" hidden>Lưu bài vẽ thành file… (Ctrl+S)</button>
     <button type="button" class="item" id="mImg">Chèn ảnh từ máy…</button>
     <button type="button" class="item" id="mPdfOpen">Mở PDF làm trang nền để viết lên…</button>
+    <button type="button" class="item" id="mOfficeOpen">Mở PowerPoint, Word làm trang nền…</button>
     <button type="button" class="item" id="mExport">Xuất trang này thành ảnh PNG</button>
     <button type="button" class="item" id="mPdf1">Xuất trang này ra PDF</button>
     <button type="button" class="item" id="mPdfAll">Xuất tất cả các trang ra PDF</button>
@@ -1006,6 +1010,20 @@ print(s)</textarea><button type="button" class="btn" id="flGen">Sinh sơ đồ</
     <div class="row end"><button type="button" class="btn plain" id="pcReset">Xoá kết quả dò</button><button type="button" class="btn" id="pcRetry">Dò lại</button><button type="button" class="btn" id="pcClose">Đóng</button><button type="button" class="btn primary" id="pcSave" hidden>Lưu</button></div>
   </div></dialog>
 
+  <dialog id="ofDlg"><div class="dlg">
+    <h2>Mở PowerPoint, Word làm trang nền</h2>
+    <p id="ofMsg" class="err" hidden></p>
+    <p>Hãy lưu file thành PDF rồi mở PDF đó: mỗi slide (hoặc mỗi trang) thành một trang bảng để viết lên, giữ đúng phông chữ và bố cục.</p>
+    <ol class="steps"><li>Mở file trong PowerPoint hoặc Word.</li><li>Chọn <b>Tệp → Lưu thành</b> (Save As), ở ô kiểu file chọn <b>PDF</b>. Google Slides, Google Docs: <b>Tệp → Tải xuống → PDF</b>.</li><li>Bấm nút dưới đây và chọn file PDF vừa lưu.</li></ol>
+    <p class="hint">Bản cài trên Windows (máy có Microsoft Office) tự làm các bước này: chỉ cần chọn file .pptx, .docx.</p>
+    <div class="row end"><button type="button" class="btn plain" id="ofClose">Đóng</button><button type="button" class="btn primary" id="ofPdf">Chọn file PDF…</button></div>
+  </div></dialog>
+  <dialog id="ndDlg"><div class="dlg">
+    <h2>Tạo bài vẽ mới?</h2>
+    <p>Bài đang mở «<b id="ndT"></b>» (<b id="ndN"></b> trang) sẽ được thay bằng một bài trắng. Khổ giấy, nền trang giữ như hiện tại.</p>
+    <p class="hint">Muốn dùng lại bài này sau: bấm «Lưu bài này rồi tạo mới» để lưu thành file .bvt. Lỡ tay thì bấm «Lấy lại bài» ở thông báo hiện ra ngay sau đó.</p>
+    <div class="row end"><button type="button" class="btn plain" id="ndNo">Huỷ</button><button type="button" class="btn" id="ndSave">Lưu bài này rồi tạo mới</button><button type="button" class="btn primary" id="ndYes">Tạo bài mới</button></div>
+  </div></dialog>
   <dialog id="daDlg"><div class="dlg">
     <h2>Xoá tất cả các trang?</h2>
     <p>Toàn bộ <b id="daN"></b> trang của bài vẽ sẽ bị xoá, chỉ còn một trang trắng. Nếu lỡ tay, bấm ↶ (hoặc Ctrl+Z) để lấy lại.</p>
@@ -7440,24 +7458,40 @@ async function pdfPages(data,onPage){
   }
   return{pages:out,total:doc.numPages};
 }
-async function openPdf(file){
-  if(!file)return;
-  let r;try{r=await pdfPages(new Uint8Array(await file.arrayBuffer()),(i,n)=>toast('Đang mở trang '+i+'/'+n+' của file PDF…'))}
-  catch(e){toast(/tải được/.test(e.message)?'Không tải được bộ đọc PDF (bản web cần có mạng).':'Không mở được file PDF này.');return}
+async function openPdf(file){if(file)return openPdfBytes(new Uint8Array(await file.arrayBuffer()))}
+/* src: tên loại file gốc khi PDF được chuyển từ PowerPoint, Word (để báo cho đúng); slide nằm ngang mở vào bài còn trắng thì tự đổi khổ ngang */
+async function openPdfBytes(data,src){
+  const what=src||'PDF';
+  let r;try{r=await pdfPages(data,(i,n)=>toast('Đang mở trang '+i+'/'+n+' của file '+what+'…'))}
+  catch(e){toast(/tải được/.test(e.message)?'Không tải được bộ đọc PDF (bản web cần có mạng).':'Không mở được file '+what+' này.');return}
   commitText();pages[pi]=objs;
+  const c1=r.pages[0];if(src&&c1&&c1.width>c1.height*1.15&&orient==='doc'&&pages.length===1&&!objs.length)setOrient('wide');
   const fresh=r.pages.map((c,i)=>{const id='a'+Date.now().toString(36)+'p'+i+Math.floor(Math.random()*1e4);assets[id]=c.toDataURL('image/jpeg',.85);
     /* đặt vừa khít trong trang, giữ đúng tỉ lệ (trang PDF ngang trên giấy ngang, dọc trên giấy dọc) */
     const k=Math.min(PW/c.width,PH/c.height),w=c.width*k,h=c.height*k;
     return[{type:'image',x:(PW-w)/2,y:0,w,h,a:id,lock:true,pdf:true}]});
   const first=objs.length?pi+1:pi;
   if(!objs.length)pages.splice(pi,1,...fresh);else pages.splice(pi+1,0,...fresh);
-  pi=first;objs=pages[pi];sel.clear();view.y=0;commit();
-  const msg='Đã mở '+fresh.length+' trang PDF làm nền'+(r.total>PDF_MAXP?' (tối đa '+PDF_MAXP+' trang)':'')+'. Viết lên trên, rồi xuất PDF để lưu bài đã chữa.';
+  pi=first;objs=pages[pi];sel.clear();view.y=0;commit(true);fit();
+  const msg='Đã mở '+fresh.length+' trang '+what+' làm nền'+(r.total>PDF_MAXP?' (tối đa '+PDF_MAXP+' trang)':'')+'. Viết lên trên, rồi xuất PDF để lưu bài đã chữa.';
   /* file trình chiếu (trang nằm ngang) trên giấy dọc: gợi ý đổi sang khổ ngang cho to, rõ */
-  const c0=r.pages[0];if(c0&&c0.width>c0.height*1.15&&orient==='doc')toast(msg+' Trang PDF nằm ngang:',['Đổi sang khổ ngang',()=>setOrientDoc('wide')]);else toast(msg);
+  const c0=r.pages[0];if(c0&&c0.width>c0.height*1.15&&orient==='doc')toast(msg+' Trang nằm ngang:',['Đổi sang khổ ngang',()=>setOrientDoc('wide')]);else toast(msg);
 }
 $('#pdfFile').addEventListener('change',e=>{openPdf(e.target.files[0]);e.target.value=''});
 $('#mPdfOpen').onclick=()=>{closePops();$('#pdfFile').click()};
+/* ---------- mở PowerPoint, Word làm trang nền ----------
+   Bản cài Windows: nhờ Microsoft Office trên máy chuyển file sang PDF (giữ đúng phông, bố cục), mỗi slide / trang thành một trang bảng.
+   Bản web (trình duyệt không gọi được Office): hướng dẫn lưu thành PDF rồi mở PDF đó. */
+const OFFICE_RE=/\.(pptx?|ppsx?|pptm|docx?|docm|rtf)$/i;
+function officeHelp(msg){$('#ofMsg').textContent=msg||'';$('#ofMsg').hidden=!msg;$('#ofDlg').showModal()}
+async function openOffice(){closePops();
+  if(!(window.desktop&&window.desktop.openOffice)){officeHelp();return}
+  toast('Chọn file PowerPoint hoặc Word…');let r;try{r=await window.desktop.openOffice()}catch(_){officeHelp();return}if(!r)return;
+  if(r.error){officeHelp(r.error==='no-office'?'Máy này chưa cài Microsoft '+(r.kind==='doc'?'Word':'PowerPoint')+' nên không tự chuyển được.':r.error==='unsupported'?'Loại file này chưa hỗ trợ.':'Office không chuyển được file này (file đang mở ở chế độ sửa, bị khoá mật khẩu hoặc bị lỗi).');return}
+  await openPdfBytes(new Uint8Array(r.bytes),r.kind==='doc'?'Word':'PowerPoint')}
+$('#mOfficeOpen').onclick=openOffice;$('#ofClose').onclick=()=>$('#ofDlg').close();$('#ofPdf').onclick=()=>{$('#ofDlg').close();$('#pdfFile').click()};
+/* lỡ chọn file PowerPoint, Word ở ô chọn PDF (hoặc kéo thả): hướng dẫn thay vì báo lỗi khó hiểu */
+$('#pdfFile').addEventListener('change',e=>{const f=e.target.files[0];if(f&&OFFICE_RE.test(f.name)){e.stopImmediatePropagation();e.target.value='';openOffice()}},true);
 /* ---------- xuất PDF dạng vectơ ----------
    Nét bút, đường thẳng, hình và lưới giấy được ghi thành đường vẽ PDF (nét ở mọi độ phóng, in ra sắc). Chữ, công thức, đồ thị, bảng,
    hình dựng sẵn được vẽ thành ảnh độ phân giải cao có nền trong suốt; ảnh chèn vào (kể cả trang PDF nền) giữ nguyên độ phân giải gốc.
@@ -7582,10 +7616,21 @@ const DESK=window.desktop||null;
 function usedAssets(){const used={};JSON.stringify(pages).replace(/"a":"(a\w+)"/g,(m,id)=>{if(assets[id])used[id]=assets[id];return m});return used}
 /* lưu / mở file bài vẽ .bvt: bản cài dùng hộp thoại của Windows, bản web tải file về và mở file từ máy */
 function saveDoc(){
-  commitText();pages[pi]=objs;const json=JSON.stringify({app:'bang-ve-toan',v:1,title,bg,margin,pages,assets:usedAssets()});
-  if(DESK){DESK.saveDoc(json,title).then(p=>{if(p)toast('Đã lưu bài vẽ: '+p)});return}
+  commitText();pages[pi]=objs;const json=JSON.stringify({app:'bang-ve-toan',v:1,title,bg,margin,orient,pages,assets:usedAssets()});
+  if(DESK)return DESK.saveDoc(json,title).then(p=>{if(p)toast('Đã lưu bài vẽ: '+p);return!!p});
   downloadBytes(new TextEncoder().encode(json),title+'.bvt','application/json');toast('Đã tải xuống file bài vẽ '+title+'.bvt. Mở lại bằng Trình đơn → Mở bài vẽ.');
+  return Promise.resolve(true);
 }
+/* tạo bài vẽ mới: một trang trắng, tên mới; giữ khổ giấy, nền trang. Bài cũ giữ trong thông báo Hoàn tác (kể cả tên, khổ giấy) */
+const isBlankDoc=()=>{pages[pi]=objs;return pages.length===1&&!pages[0].length};
+function newDoc(){commitText();pages[pi]=objs;const old=JSON.stringify(saveData()),oldT=title;
+  pages=[[]];pi=0;objs=pages[0];sel.clear();title='Chưa đặt tên';hist=[histEntry()];hi=0;view.y=0;titleEl.value=title;titleEl.size=clamp(title.length+1,6,30);
+  if(DESK&&DESK.newDoc)Promise.resolve().then(()=>DESK.newDoc()).catch(()=>{});syncUI();save();fit();
+  toast('Đã tạo bài vẽ mới.',['↶ Lấy lại bài «'+oldT.slice(0,24)+'»',()=>loadDoc(old,oldT)])}
+function askNewDoc(){closePops();if(isBlankDoc()){newDoc();return}$('#ndT').textContent=title;$('#ndN').textContent=pages.length;$('#ndDlg').showModal()}
+$('#mNewDoc').onclick=askNewDoc;$('#ndNo').onclick=()=>$('#ndDlg').close();
+$('#ndYes').onclick=()=>{$('#ndDlg').close();newDoc()};
+$('#ndSave').onclick=()=>{$('#ndDlg').close();saveDoc().then(ok=>{if(ok)newDoc()})};
 function loadDoc(text,name){
   let d;try{d=JSON.parse(text)}catch(_){}
   if(!d||!Array.isArray(d.pages)||!d.pages.length){toast('File này không phải bài vẽ của Bảng Vẽ Toán.');return}
@@ -7713,7 +7758,7 @@ $('#mPdf1').onclick=()=>{closePops();exportPDF(false)};
 $('#mPdfAll').onclick=()=>{closePops();exportPDF(true)};
 $('#mTheme').onclick=()=>{const r=document.documentElement,now=r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');r.dataset.theme=now==='dark'?'light':'dark';try{localStorage.setItem('bvt-theme',r.dataset.theme)}catch(_){}closePops()};
 $('#mClear').onclick=()=>{closePops();$('#cDlg').showModal()};
-const APPVER='2.14.0';
+const APPVER='2.16.0';
 $('#aVer').textContent='Phiên bản '+APPVER+(window.desktop?' cho Windows':' (bản web)');
 $('#mAbout').onclick=()=>{closePops();$('#aDlg').showModal()};$('#aClose').onclick=()=>$('#aDlg').close();
 $('#mDelPage').onclick=()=>{closePops();delPage();toast('Đã xoá trang.',UNDO_ACT)};
@@ -8069,7 +8114,7 @@ pbtn(pa('M8 4L3 9l5 5M3 9h11a5.5 5.5 0 010 11h-4'),'Hoàn tác',()=>undo(-1));
 pbtn(pa('M15 5l-7 7 7 7'),'Trước',()=>gotoPage(pi-1));
 const presPage=document.createElement('span');presPage.className='ppage';PB.append(presPage);
 pbtn(pa('M9 5l7 7-7 7'),'Sau',()=>{if(pi===pages.length-1)newPage();else gotoPage(pi+1)});
-presBtns.spot=pbtn(svg('<circle cx="12" cy="12" r="5"/><path d="M3 3l4 4M21 3l-4 4M3 21l4-4M21 21l-4-4"/>'),'Đèn rọi',toggleSpot);
+presBtns.spot=pbtn(svg('<circle cx="12" cy="12" r="5"/><path d="M3 3l4 4M21 3l-4 4M3 21l4-4M21 21l-4-4"/>'),'Đèn rọi',()=>toggleSpot());
 presBtns.curtain=pbtn(pa('M3 4h18M5 4v9h14V4M12 13v4M9 20h6'),'Che màn',()=>toggleCurtain(presBtns.curtain));presBtns.curtain.dataset.pop=1;
 const tmB=pbtn(svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'),'Đồng hồ',()=>togglePop('popTimer',tmB));tmB.dataset.pop=1;
 pbtn(pa('M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5M8 8l8 8M16 8l-8 8'),'Thoát',()=>setPresent(false),'pexit');
@@ -9952,7 +9997,7 @@ function robotSteps(o){const key=o.kit+'|'+o.src+'|'+o.field;let r=robCache.get(
   const snap=(line,msg)=>{if(S.note){msg+=' — '+S.note;S.note=''}steps.push({x:S.x,y:S.y,h:S.h,tn:S.trail.length,line,msg,screen:S.screen,hit:S.hit,d:S.dist(),col:S.color(),trail:S.trail.length?S.trail[S.trail.length-1].slice():null,
     ...(scr?{say:S.say,sayK:S.sayK,hidden:S.hidden,size:S.size,costume:S.costume,backdrop:S.backdrop,fx:{...S.fx},rs:S.rs,tc:S.tc,sn:S.stamps.length,sc:S.sc,pen:S.pen,pc:S.pc,vars:{...S.vars}}:{})});
     if(S.sayClr){S.say='';S.sayClr=false}};
-  snap(-1,'Robot ở vị trí xuất phát');let guard=0,depth=0;const LIM=400;
+  snap(-1,scr?'Nhân vật ở vị trí xuất phát':'Robot ở vị trí xuất phát');let guard=0,depth=0;const LIM=400;
   S.bc=name=>{if(depth>8)return;depth++;for(const sc of scripts)if(sc.recv&&sc.recv===name){snap(sc.line,'Nhận tin «'+name+'»');run(sc.body)}depth--};
   const ev=c=>!!exprEval(kit,c,S);
   function loop(s,cond,max){for(let i=0;i<max&&!S.halt&&steps.length<=LIM;i++){if(cond&&!cond())break;const t0=S.t,n0=steps.length;run(s.b);if(S.brk){S.brk=false;break}
@@ -10133,7 +10178,7 @@ const INS=[
     ['△','Dựng hình động',()=>openGeo()],['◎','Khối tròn xoay',()=>openRev()],['📐','Thước, thước đo góc, compa',()=>togglePop('popInst',insAnchor())],['🧮','Máy tính khoa học',()=>toggleCalc()],['📊','Thống kê – xác suất',()=>openTvLib(3)]]],
   ['Các môn',[['📚','Thư viện hình theo môn',()=>openTvLib()],['🔌','Vật lí',()=>openTvLib(4)],['🧪','Hoá học',()=>openTvLib(5)],['🧬','Sinh học',()=>openTvLib(6)],['⚗','Phương trình hoá học',()=>openChem()],
     ['📈','Biểu đồ từ số liệu',()=>openChart()],['⚗︎','Dụng cụ thí nghiệm',()=>openClips()],['🔢','Tiểu học',()=>openTvLib(7)]]],
-  ['Lớp học',[['🖼','Ảnh từ máy',()=>$('#imgFile').click()],['📄','PDF làm trang nền',()=>$('#pdfFile').click()],['▤','Bảng',()=>openTable()],['↖','Mũi tên chú thích',()=>$('#mxCallout').click()],['🗒','Ghi chú dán',()=>openNote()],
+  ['Lớp học',[['🖼','Ảnh từ máy',()=>$('#imgFile').click()],['📄','PDF làm trang nền',()=>$('#pdfFile').click()],['📊','PowerPoint, Word làm trang nền',()=>openOffice()],['▤','Bảng',()=>openTable()],['↖','Mũi tên chú thích',()=>$('#mxCallout').click()],['🗒','Ghi chú dán',()=>openNote()],
     ['✅','Con dấu chấm bài',()=>{for(const b of stGrid.children)b._draw();togglePop('popStamp',insAnchor())}],['🎲','Gọi tên ngẫu nhiên',()=>openPicker()],['⏱','Đồng hồ đếm ngược',()=>togglePop('popTimer',insAnchor())]]],
   ['Tin học',TIN.map(([ic,l,f])=>[ic,l.replace(/\s*\(.*\)$/,''),f])]];
 for(const[h,items]of INS){const sec=document.createElement('section'),hh=document.createElement('h3');hh.textContent=h;const g=document.createElement('div');g.className='insgrid';
@@ -10153,12 +10198,14 @@ setTbSize(tbSize);syncCompact();
 addEventListener('resize',closePops);
 /* trình đơn ☰ chia 4 nhóm mở / thu (bấm tên nhóm để xem lệnh con): Tệp, Trang, Công cụ, Trợ giúp — vừa một màn hình, nhớ nhóm mở lần trước */
 {const menu=$('#popMenu'),byText=t=>[...menu.querySelectorAll('.item')].find(b=>b.textContent.startsWith(t));
-  const G=[['📁','Tệp',['#mOpenDoc','#mSaveDoc','#mImg','#mPdfOpen','#mExport','#mPdf1','#mPdfAll']],
+  const G=[['📁','Tệp',['#mNewDoc','#mOpenDoc','#mSaveDoc','#mImg','#mPdfOpen','#mOfficeOpen','#mExport','#mPdf1','#mPdfAll']],
     ['📄','Trang',[()=>byText('Thêm trang mới'),'#mPages',()=>mkCur(),()=>mkPin('Khoá mọi đối tượng trên trang',true),()=>mkPin('Mở khoá mọi đối tượng trên trang',false),'#mClear','#mDelPage','#mDelAll']],
-    ['🛠','Công cụ',[()=>byText('Dán'),()=>byText('Ghi hình'),'#mShot','#mOverlay','#mTheme']],
+    ['🛠','Công cụ',[()=>mkSpot(),()=>byText('Dán'),()=>byText('Ghi hình'),'#mShot','#mOverlay','#mTheme']],
     ['❔','Trợ giúp',['#mTour','#mKeys','#mAbout']]];
   const mkCur=()=>{const b=document.createElement('button');b.type='button';b.className='item';b.textContent='🎭 Che màn trang này (hé dần nội dung)';b.dataset.pop=1;
     b.onclick=()=>{const a=document.querySelector('.tb[data-pop][aria-label="Trình đơn"]')||b;closePops();toggleCurtain(a)};return b};
+  const mkSpot=()=>{const b=document.createElement('button');b.type='button';b.className='item';b.textContent='🔦 Đèn rọi (tròn, chữ nhật, vuông)';
+    b.onclick=()=>{closePops();toggleSpot()};return b};
   const mkPin=(t,on)=>{const b=document.createElement('button');b.type='button';b.className='item';b.textContent=(on?'🔒 ':'🔓 ')+t;b.onclick=()=>{closePops();pinPage(on)};return b};
   let open='Tệp';try{open=localStorage.getItem('bvt-menu')||'Tệp'}catch(_){}
   const hint=menu.querySelector('.hint'),heads=[];
@@ -10236,6 +10283,7 @@ addEventListener('keydown',e=>{
   if(mod&&k==='y'){e.preventDefault();undo(1);return}
   if(mod&&k==='s'){e.preventDefault();saveDoc();return}
   if(mod&&k==='o'){e.preventDefault();openDoc();return}
+  if(mod&&k==='n'){e.preventDefault();askNewDoc();return}
   if(mod&&k==='a'){e.preventDefault();setTool('select');objs.forEach(o=>{if(!o.lock)sel.add(o)});requestDraw();return}
   if(mod&&k==='c'){copySel();return}
   if(mod&&k==='x'){copySel();if(sel.size)delSel();return}
@@ -10331,6 +10379,7 @@ if(!restored)restoreFromIDB();
 try{if(!localStorage.getItem('bvt-tour'))setTimeout(openTour,700)}catch(_){}
 })();
 </script>
+
 
 </body>
 </html>
