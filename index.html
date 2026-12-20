@@ -468,6 +468,13 @@ dialog.wide{width:min(780px,calc(100% - 32px))}
 #orSel{width:100%;padding:6px 8px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
 
 .cdfigs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.cdfigs>div{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.cdfigs img{max-width:280px;max-height:200px;border:1px solid var(--line);border-radius:6px;background:#fff}
+
+#feBar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:30;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 24px);max-height:40%;overflow:auto;padding:8px 10px;border-radius:12px;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:14px}
+#feBar[hidden]{display:none}
+#feBar .btn{padding:5px 10px;font-size:14px}
+#feBar input[type=number]{width:56px}
+#feBar .fehint{opacity:.75}
+#feBar .fefree{display:flex;align-items:center;gap:5px}
 </style>
 </head>
 <body>
@@ -491,6 +498,7 @@ dialog.wide{width:min(780px,calc(100% - 32px))}
     <div id="fBack" hidden></div>
     <canvas id="board" aria-label="Trang vẽ"></canvas>
     <div id="gpBar" hidden></div>
+    <div id="feBar" hidden role="toolbar" aria-label="Sửa hình: dựng nhanh"></div>
     <div id="selBar" hidden role="toolbar" aria-label="Thao tác với đối tượng đang chọn"></div>
     <div id="gtBar" class="obar" hidden></div>
     <div id="stBar" class="obar" hidden role="toolbar" aria-label="Điều khiển từng bước"></div>
@@ -523,7 +531,7 @@ dialog.wide{width:min(780px,calc(100% - 32px))}
         <div class="cs-top" id="cKTop"></div>
         <div class="cs-fn" id="cKFn"></div>
         <div class="cs-num" id="cKNum"></div>
-        <div class="row"><div class="cfmt" id="cFmt" style="flex:1"></div><button type="button" class="btn primary" id="cIns1">Chèn lên bảng</button></div>
+        <div class="row"><div class="cfmt" id="cFmt" style="flex:1"></div><button type="button" class="btn" id="cBam" title="Chèn hình các phím cần bấm trên Casio fx-880BTG cho biểu thức đang gõ">⌨ Cách bấm Casio</button><button type="button" class="btn primary" id="cIns1">Chèn lên bảng</button></div>
         <div class="cvars" id="cVars" title="Bấm để chèn biến. Muốn lưu kết quả vào biến: bấm STO rồi bấm biến."></div>
         <div class="chist" id="cHist"></div>
         <div id="cPop" hidden></div>
@@ -1230,6 +1238,11 @@ window.MathJax={svg:{fontCache:'none',mtextFont:'Times New Roman, Times, serif'}
 <script src="tv/space.js"></script>
 <script src="tv/tieuhoc.js"></script>
 <script src="tv/minhhoa.js"></script>
+<script src="tv/keodiem.js"></script>
+<script src="tv/dathuc.js"></script>
+<script src="tv/hinhsgk.js"></script>
+<script src="tv/hinhth.js"></script>
+<script src="tv/maytinh.js"></script>
 <script>
 (()=>{
 const $=s=>document.querySelector(s);
@@ -2066,6 +2079,7 @@ function draw(){
     /* đối tượng đã khoá: ổ khoá nhỏ ở góc trên bên phải */
     for(const o of sel)if(o.pin){const q=bbox(o),R=11/view.s,x=q.x+q.w+m,y=q.y-m;ctx.fillStyle=theme.accent;ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.fill();
       ctx.strokeStyle='#fff';ctx.lineWidth=1.6/view.s;ctx.fillStyle='#fff';ctx.fillRect(x-4.5/view.s,y-1/view.s,9/view.s,7/view.s);ctx.beginPath();ctx.arc(x,y-1.5/view.s,3/view.s,Math.PI,0);ctx.stroke();ctx.strokeStyle=theme.accent}
+    feDraw(ctx);
     const rh=tvRotHandle();
     if(rh){const r=12/view.s;ctx.fillStyle=theme.accent;ctx.beginPath();ctx.arc(rh.x,rh.y,r,0,7);ctx.fill();
       ctx.fillStyle=theme.panel;ctx.font=(15/view.s)+'px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('⟳',rh.x,rh.y+1/view.s)}
@@ -2075,7 +2089,7 @@ function draw(){
   drawOverlays(ctx);
   if(typeof drawSmartHUD==='function')drawSmartHUD(ctx,view.s);
   if(!te.hidden)placeTe();
-  placeUfBar();placeGpBar();placeSelBar();placeGatesBar();placeStBar();
+  placeUfBar();placeGpBar();placeSelBar();placeFeBar();placeGatesBar();placeStBar();
   const pct=Math.round(view.s*100)+'%';$('#zoomBtn').textContent=fitMode?'Vừa khổ ('+pct+')':pct;
 }
 function requestDraw(){if(!raf)raf=requestAnimationFrame(draw)}
@@ -2293,6 +2307,8 @@ cv.addEventListener('pointerdown',e=>{
         }
       }
     }
+    /* hình phẳng / không gian đang chọn: kéo hoặc nhấp một điểm */
+    if(feDown(p,e))return;
     const rh=tvRotHandle();
     if(rh&&Math.hypot(p.x-rh.x,p.y-rh.y)<14*touchTol(e)/view.s){
       const t=rh.o.type==='rev'?rh.o:rh.o.tv;if(rh.o.type==='tvfig'&&t.proj!=='xoay'){t.proj='xoay';if(!isFinite(t.yaw))t.yaw=20;if(!isFinite(t.pitch))t.pitch=20}
@@ -2529,6 +2545,7 @@ cv.addEventListener('dblclick',e=>{
   if(tool==='smartpoly'){smartFinishPolygon(smartDraw.pts.length>=3);return}
   if(tool!=='select')return;
   const rh=tvRotHandle(),pw=toWorld(e);
+  if(feHit(pw,e))return;
   if(rh&&Math.hypot(pw.x-rh.x,pw.y-rh.y)<14/view.s){
     if(rh.o.type==='rev'){rh.o.yaw=REV_VIEW.yaw;rh.o.pitch=REV_VIEW.pitch}else Object.assign(rh.o.tv,TV.space.viewOf(rh.o.tv.kind));
     commit();toast('Đã về góc nhìn ban đầu');return}
@@ -6057,18 +6074,31 @@ function drawGts(c,o){
    Vật lí – Hoá học – Sinh học, hình theo môn (thống kê, mạch điện, thấu kính, cấu hình electron, sơ đồ lai…),
    đặt tính và hình minh hoạ Tiểu học. Hình ra y hệt ToanViet (đúng cách trình bày SGK); khung thuộc tính chép theo ToanViet.
    Đối tượng {type:'tvo', t: loại ToanViet, …thuộc tính ToanViet, tw, th: cỡ gốc như trên trang ToanViet, x, y, w, h: cỡ trên bảng}. */
-const TVX={Graph:window.Graph,BBT:window.BBT,Solid:window.Solid,SGK:window.SGK,KH:window.KhoaHoc,HH:window.HoaHoc,NL:window.NumLine,TH:window.TieuHoc,MH:window.MinhHoa};
+const TVX={Graph:window.Graph,BBT:window.BBT,Solid:window.Solid,SGK:window.SGK,KH:window.KhoaHoc,HH:window.HoaHoc,NL:window.NumLine,TH:window.TieuHoc,MH:window.MinhHoa,HS:window.HinhSGK,MT:window.MayTinh,DT:window.DaThuc};
+/* loại 'dattinh' của ToanViet gồm cả đặt tính Tiểu học lẫn hình, bảng theo SGK (hinhsgk.js) */
+const tvSgk=d=>!!(TVX.HS&&d.type==='dattinh'&&TVX.HS.KINDS[d.kind]),tvDatTinh=d=>tvFit(tvSgk(d)?TVX.HS.render(d):d.kind==='dathuc'?TVX.DT.render(d):TVX.TH.renderDatTinh(d));
+/* công thức dựng bằng MathJax có thể rộng hơn chỗ bộ vẽ chừa sẵn: trong trang HTML thì tràn ra được, còn ảnh SVG bị cắt.
+   Đo lại từng nhãn rồi nới lề trái, phải cho đủ. */
+function tvFit(r){
+  if(!window.mjReady)return r;let L=0,R=r.w;
+  for(const l of r.labels||[]){if(l.tex===undefined||l.xoay)continue;let n;try{n=mjx(String(l.tex),false).querySelector('svg')}catch(_){continue}
+    if(!n)continue;const w=parseFloat(n.getAttribute('width'))*(l.size||14)*.4306,x=l.ax==='l'?l.x:l.ax==='r'?l.x-w:l.x-w/2;L=Math.min(L,x);R=Math.max(R,x+w)}
+  if(L>=0&&R<=r.w)return r;const dx=L<0?Math.ceil(-L)+4:0;
+  return Object.assign({},r,{svg:'<g transform="translate('+dx+' 0)">'+r.svg+'</g>',labels:r.labels.map(l=>Object.assign({},l,{x:l.x+dx})),w:Math.ceil(R)+dx+(R>r.w?4:0)});
+}
 const tvxOn=!!(TVX.Graph&&TVX.BBT&&TVX.SGK&&TVX.KH&&TVX.NL&&TVX.TH&&TVX.MH&&TVX.Solid);
 const TVK=1.8; /* trang ToanViet rộng 794 điểm ảnh, trang bảng rộng 1440 */
 const tvOwn=/^(type|t|tw|th|x|y|w|h)$/;
+/* vài hình có thông số tên x, y (cắt góc tấm bìa, phân bố xác suất): trên bảng lưu là _x, _y để khỏi trùng vị trí */
+const tvBK=k=>k==='x'||k==='y'?'_'+k:k;
 /* đối tượng trên bảng ⇄ đối tượng theo cách của ToanViet (w, h là cỡ gốc) */
-function tvD(o){const d={};for(const k in o)if(!tvOwn.test(k))d[k]=o[k];d.type=o.t;d.w=o.tw;d.h=o.th;return d}
+function tvD(o){const d={};for(const k in o)if(!tvOwn.test(k))d[k.replace(/^_(?=[xy]$)/,'')]=o[k];d.type=o.t;d.w=o.tw;d.h=o.th;return d}
 function tvRender(d){
   const G=TVX;switch(d.type){
     case'graph':return G.Graph.renderGraph(d,d.w,d.h);case'region':return G.Graph.renderRegion(d,d.w,d.h);case'bbt':return G.BBT.render(d,d.w,d.h);
     case'solid':return G.Solid.render(d,d.w,d.h);case'sym':return G.SGK.render(d,d.w,d.h);case'numline':return G.NL.render(d,d.w,d.h);
-    case'venn':return G.NL.renderVenn(d,d.w,d.h);case'dattinh':{const r=G.TH.renderDatTinh(d);d.w=r.w;d.h=r.h;return r}
-    case'minhhoa':return G.MH.render(d,d.w,d.h);case'khtn':return G.KH.render(d,d.w,d.h);
+    case'venn':return G.NL.renderVenn(d,d.w,d.h);case'dattinh':{const r=tvDatTinh(d);d.w=r.w;d.h=r.h;return r}
+    case'minhhoa':return G.MH.render(d,d.w,d.h);case'maytinh':return G.MT.render(d,d.w,d.h);case'khtn':return G.KH.render(d,d.w,d.h);
   }
   throw Error('Không có loại hình '+d.type);
 }
@@ -6078,15 +6108,16 @@ function tvSvg(d,S){
   const r=tvRender(d),W=d.w,H=d.h,dark=document.documentElement.dataset.theme==='dark';
   /* vài hình ghi font-family=""Times New Roman", …" (trang HTML bỏ qua được, ảnh SVG thì hỏng): đổi ngoặc trong thành ngoặc đơn */
   let s=r.svg.replace(/=""([^"]*)"([^"]*)"/g,"=\"'$1'$2\"");
-  for(const l of r.labels||[]){const sz=l.size||14,col=l.color||'#111111';
+  for(let l of r.labels||[]){const sz=l.size||14,col=l.color||'#111111';
+    if(l.xoay){s+='<g transform="rotate('+l.xoay+' '+l.x+' '+l.y+')">';l=Object.assign({},l,{xoay:0});var mo=1}else var mo=0;
     if(l.tex!==undefined&&window.mjReady){
       let n;try{n=mjx(String(l.tex),false).querySelector('svg')}catch(_){n=null}
       if(n){const w=parseFloat(n.getAttribute('width'))*sz*.4306,h=parseFloat(n.getAttribute('height'))*sz*.4306,x=l.ax==='l'?l.x:l.ax==='r'?l.x-w:l.x-w/2,y=l.y-h/2;
         n.setAttribute('width',w);n.setAttribute('height',h);n.setAttribute('x',x);n.setAttribute('y',y);n.removeAttribute('style');
         if(l.bg)s+='<rect x="'+(x-3)+'" y="'+(y-1)+'" width="'+(w+6)+'" height="'+(h+2)+'" rx="3" fill="#ffffff" fill-opacity=".82"/>';
-        s+=new XMLSerializer().serializeToString(n).replace(/currentColor/g,col);continue}}
+        s+=new XMLSerializer().serializeToString(n).replace(/currentColor/g,col);if(mo)s+='</g>';continue}}
     const t=l.tex!==undefined?String(l.tex).replace(/\\[a-z]+\s*/gi,'').replace(/[{}_^$]/g,''):String(l.text||'');
-    s+='<text x="'+l.x+'" y="'+l.y+'" font-family="Times New Roman, serif" font-size="'+sz+'" fill="'+col+'" dominant-baseline="central" text-anchor="'+(l.ax==='l'?'start':l.ax==='r'?'end':'middle')+'">'+escX(t)+'</text>'}
+    s+='<text x="'+l.x+'" y="'+l.y+'" font-family="Times New Roman, serif" font-size="'+sz+'" fill="'+col+'" dominant-baseline="central" text-anchor="'+(l.ax==='l'?'start':l.ax==='r'?'end':'middle')+'">'+escX(t)+'</text>';if(mo)s+='</g>'}
   /* nền tối: nét đen đổi sang màu mực để còn nhìn thấy */
   if(dark)s=s.replace(/#(?:111111|111|000000|000|222222|222)\b/gi,theme.ink);
   return{svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W*S+'" height="'+H*S+'" viewBox="0 0 '+W+' '+H+'">'+s+'</svg>',errors:r.errors||[],w:W,h:H};
@@ -6113,7 +6144,7 @@ const TV_SOLID_DEF={
 const jc=v=>JSON.parse(JSON.stringify(v));
 function tvxDefaults(type,kind){
   const G=TVX;switch(type){
-    case'graph':return{w:360,h:330,funcs:'x^3 - 3x',xmin:'-4',xmax:'4',ymin:'-4',ymax:'4',xstep:'1',ystep:'1',grid:true,ticks:true,legend:true,proj:true,points:'',guides:'',shadeA:'',shadeB:'',stroke:1.8};
+    case'graph':return{w:360,h:330,funcs:'x^3 - 3x',xmin:'-4',xmax:'4',ymin:'-4',ymax:'4',xstep:'1',ystep:'1',grid:true,ticks:true,legend:true,proj:true,points:'',guides:'',ten:'',kieuTC:'dut',tenTC:true,mhx:'',shadeA:'',shadeB:'',stroke:1.8};
     case'bbt':return{w:520,h:170,expr:'x^3 - 3x',a:'',b:'',xrow:'',drow:'',frow:'',lx:'x',ld:"y'",lf:'y'};
     case'sign':return{type:'bbt',signOnly:true,w:480,h:76,expr:'(x-1)(x+2)/(x-3)',a:'',b:'',xrow:'',drow:'',frow:'',lx:'x',ld:'f(x)',lf:''};
     case'region':return{w:360,h:360,ineqs:'x + y <= 4\nx - 2y <= 2\nx >= 0\ny >= 0',style:'hatch',vertices:true,lineNames:true,xmin:'-2',xmax:'6',ymin:'-2',ymax:'6',xstep:'1',ystep:'1',grid:false,ticks:true};
@@ -6126,11 +6157,12 @@ function tvxDefaults(type,kind){
     case'khtn':return Object.assign({kind},jc(G.KH.KINDS[kind][1]));
   }
 }
-function tvNew(type,kind){const d=tvxDefaults(type,kind);if(!d.type)d.type=type;if(d.type==='bbt'&&!d.xrow){try{tvAutoBBT(d)}catch(_){}}return d}
+function tvNew(type,kind){const d=type==='maytinh'?Object.assign({kind},jc(TVX.MT.KINDS[kind][1])):kind==='dathuc'?{kind,expr:'(x^4 + 3x^3 - 5x^2 + 7x) + (-x^3 + 4x^2 - 2x + 1)',size:20,color:'#111111',an:'none',w:300,h:150}:type==='dattinh'&&TVX.HS&&TVX.HS.KINDS[kind]?Object.assign({kind,expr:'',size:16,color:'#111111',w:200,h:150},jc(TVX.HS.KINDS[kind].md)):tvxDefaults(type,kind);if(!d.type)d.type=type;if(d.type==='bbt'&&!d.xrow){try{tvAutoBBT(d)}catch(_){}}return d}
 function tvAutoBBT(o){const r=TVX.BBT.analyse(o.expr,o.a,o.b,!!o.signOnly);o.xrow=r.xrow;o.drow=r.drow;o.frow=r.frow;return r.note}
 /* đặt hình ToanViet lên bảng, giữa màn hình, phóng theo tỉ lệ trang */
 function tvPlace(d,k){
-  k=k||TVK;const o={type:'tvo',t:d.type,tw:d.w,th:d.h};for(const key in d)if(!/^(type|w|h)$/.test(key))o[key]=d[key];
+  if(d.type==='dattinh'){const r=tvDatTinh(d);d.w=r.w;d.h=r.h} /* cỡ thật của hình, nếu không ảnh bị kéo méo */
+  k=k||TVK;const o={type:'tvo',t:d.type,tw:d.w,th:d.h};for(const key in d)if(!/^(type|w|h)$/.test(key))o[tvBK(key)]=d[key];
   const c=center();o.w=d.w*k;o.h=d.h*k;o.x=c.x-o.w/2;o.y=c.y-o.h/2;objs.push(o);setTool('select');sel.clear();sel.add(o);commit();return o;
 }
 /* ---------- hộp thoại thuộc tính (cùng các ô nhập, cùng lời nhắc như khung Thuộc tính của ToanViet) ---------- */
@@ -6170,9 +6202,17 @@ function tvPanel(){
   const range=()=>{h4('Hệ trục');row(field('xmin','x từ'),field('xmax','đến'));row(field('ymin','y từ'),field('ymax','đến'));row(field('xstep','Bước chia x'),field('ystep','Bước chia y'));
     add(field('grid','Hiện lưới','chk'));add(field('ticks','Hiện vạch chia và số','chk'))};
   if(o.type==='graph'){
-    add(field('funcs','Hàm số y = … (mỗi dòng một hàm)','area',{rows:3}));add(field('legend','Hiện công thức hàm số','chk'));add(field('piTicks','Chia trục x theo π/2 (hàm lượng giác)','chk'));
-    range();h4('Điểm, tiệm cận, hình phẳng');add(field('points','Điểm đánh dấu, vd: A(1; -2)','area',{rows:2}));add(field('proj','Vẽ đường gióng xuống hai trục','chk'));
-    add(field('guides','Đường nét đứt, vd: x = 1, y = 2'));row(field('shadeA','Tô hình phẳng từ x ='),field('shadeB','đến x ='));
+    add(field('funcs','Hàm số y = … (mỗi dòng một hàm)','area',{rows:3}));
+    help('Mỗi dòng một đường, viết được: <code>log_3 x</code> · <code>x^2 nếu 0 &lt;= x &lt;= 3</code> · <code>-x nếu x &lt; 0; 1 nếu x &gt;= 0</code> · <code>qua (-2; 0) (0; 2) (2; -1)</code> · <code>gấp khúc (0; 0) (2; 30) (4; 30)</code> · <code>f\'(x) qua (…) (…)</code> · <code>tiếp tuyến x = 1</code>.');
+    add(field('legend','Hiện công thức hàm số','chk'));add(field('kieuNhan','Cách viết công thức trên đồ thị','sel',{ngang:'Viết ngang',duong:'Viết theo đường cong'}));
+    add(field('piTicks','Chia trục x theo π/2 (hàm lượng giác)','chk'));
+    range();row(field('xlabel','Tên trục ngang, vd: t'),field('ylabel','Tên trục đứng, vd: m(t)'));
+    h4('Điểm, tiệm cận, hình phẳng');add(field('points','Điểm đánh dấu, vd: A(1; -2)','area',{rows:2}));
+    help('Ghi chữ trên hai trục thay cho số thì thêm ngoặc vuông: <code>I(1; -1) [-b/(2a); -Δ/(4a)]</code> · <code>M(2; 3) [x_0; f(x_0)]</code>.');
+    add(field('proj','Vẽ đường gióng xuống hai trục','chk'));add(field('ten','Tên đồ thị, vd: (C)'));
+    add(field('guides','Tiệm cận, vd: x = 1, y = 2, y = x + 1'));row(field('kieuTC','Nét tiệm cận','sel',{dut:'Nét đứt',lien:'Nét liền'}),field('tenTC','Ghi tên tiệm cận','chk'));
+    add(field('mhx','Điểm M trên đồ thị, hạ MH xuống tiệm cận đầu: x ='));add(field('doan','Mũi tên đoạn (chu kì), vd: 0; 2pi; -1.5; T = 2π','area',{rows:1}));
+    row(field('shadeA','Tô hình phẳng từ x ='),field('shadeB','đến x ='));
     help('Hình phẳng giới hạn bởi hàm thứ nhất và hàm thứ hai (hoặc trục Ox nếu chỉ có một hàm).');add(field('stroke','Độ dày nét','num',0.1));
     btn('Đồ thị có tham số, thanh trượt (kéo a, b, c cho đồ thị chạy)…',()=>{tvDlg.close();openGraph()});
   }else if(o.type==='bbt'){
@@ -6232,6 +6272,20 @@ function tvPanel(){
     h4('Tô vùng');add(field('shade','Biểu thức vùng tô (trống = không tô)'));help('<code>A ∩ B</code> · <code>A ∪ B</code> · <code>A \\ B</code> · <code>(A ∪ B) ∩ C</code> · <code>A\'</code> (phần bù).');
     row(field('style','Kiểu tô','sel',{fill:'Tô màu',hatch:'Gạch chéo'}),field('fill','Màu tô','color'));add(field('colorful','Mỗi tập một màu viền','chk'));
     row(field('esize','Cỡ chữ phần tử','num'),field('stroke','Độ dày nét','num',0.1),field('color','Màu','color'));
+  }else if(o.type==='dattinh'&&o.kind==='dathuc'){
+    const Q=G.DT.tach(o.expr)||{p:'',op:'+',q:''},ghep=()=>{o.expr='('+Q.p+') '+Q.op+' ('+Q.q+')';tvUpd()};
+    const nhap=(k,label)=>{const w=mk('label','tvf'),i=mk('input');w.append(mk('span','',label));i.type='text';i.value=Q[k];i.dataset.k=k;i.spellcheck=false;i.autocomplete='off';i.oninput=()=>{Q[k]=i.value.replace(/[()]/g,'');ghep()};w.append(i);add(w)};
+    nhap('p','Đa thức P');
+    {const w=mk('label','tvf'),s=mk('select');w.append(mk('span','','Phép tính'));for(const[v,t]of[['+','Cộng  P + Q'],['-','Trừ  P − Q'],['×','Nhân  P · Q'],[':','Chia  P : Q']]){const op=mk('option','',t);op.value=v;s.append(op)}s.value=Q.op;s.dataset.k='op';s.onchange=()=>{Q.op=s.value;ghep();tvPanel()};w.append(s);add(w)}
+    nhap('q','Đa thức Q');help('Gõ <code>x^4 + 3x^3 - 5x^2 + 7x</code> hoặc dán <code>x⁴ + 3x³</code>; phân số <code>1/2x</code>, số thập phân <code>0,5x</code>.');
+    if(Q.op!==':')add(field('ten','Tên dòng kết quả (bỏ trống: P + Q)'));row(field('size','Cỡ chữ','num',1),field('color','Màu','color'));
+    add(field('an','Phiếu bài tập','sel',{none:'Hiện đầy đủ',kq:'Giấu phần học sinh phải làm'}));if(o.an==='kq')add(field('dapan','Hiện đáp án (chữ đỏ)','chk'));
+    if(Q.op==='×'||Q.op===':')add(field('loichu','Ghi lời chú từng bước','chk'));
+  }else if(tvSgk(o)){
+    const K=G.HS.KINDS[o.kind];help('<b>'+escX(K.ten)+'</b>');
+    for(const f of K.o)add(field(f.k,f.label,f.type==='text'?'text':f.type,f.type==='sel'?f.opts:f.type==='area'?{rows:4}:undefined));
+    try{const nt=G.HS.render(o).note;if(nt)help('<b>'+escX(nt)+'</b>')}catch(_){}
+    add(field('chuthich','Chú thích dưới hình (vd: Hình 2.1)'));row(field('size','Cỡ chữ','num',1),field('color','Màu nét','color'));
   }else if(o.type==='dattinh'){
     const kinds={__on:k=>Object.assign(o,{kieuchia:'day',thapphan:0},G.TH.DT_KINDS[k][1])};for(const k in G.TH.DT_KINDS)kinds[k]=G.TH.DT_KINDS[k][0];
     add(field('kind','Mẫu','sel',kinds));add(field('expr','Phép tính')).querySelector('input').addEventListener('change',()=>buildProps());
@@ -6244,8 +6298,8 @@ function tvPanel(){
     if(o.an==='ngaunhien')row(field('nan','Số chữ số giấu','num',1),field('seed','Số xáo (đổi để giấu chỗ khác)','num',1));
     add(field('dapan','Hiện đáp án (màu đỏ) — bản cho giáo viên','chk'));add(field('nho','Ghi số nhớ nhỏ (cộng, nhân với số có một chữ số)','chk'));
     row(field('size','Cỡ chữ số','num',1),field('color','Màu','color'),field('acolor','Màu đáp án','color'));
-  }else if(o.type==='minhhoa'||o.type==='khtn'){
-    const MH=o.type==='khtn'?G.KH:G.MH,base=o.type==='khtn'?{}:{color:'#222222'};
+  }else if(o.type==='minhhoa'||o.type==='khtn'||o.type==='maytinh'){
+    const MH=o.type==='khtn'?G.KH:o.type==='maytinh'?G.MT:G.MH,base=o.type==='minhhoa'?{color:'#222222'}:{};
     const kinds={__on:k=>{Object.keys(o).forEach(key=>{if(key!=='type')delete o[key]});Object.assign(o,{type:tvDraft.type,kind:k},base,jc(MH.KINDS[k][1]))}};
     for(const k in MH.KINDS)if(o.type!=='khtn'||G.KH.MON[k]===G.KH.MON[o.kind])kinds[k]=MH.KINDS[k][0];
     add(field('kind','Mẫu (chọn lại sẽ thay nội dung bên dưới)','sel',kinds));
@@ -6259,13 +6313,16 @@ function tvPanel(){
 $('#tvCancel').onclick=()=>tvDlg.close();
 $('#tvForm').addEventListener('submit',()=>{
   const d=jc(tvDraft);try{tvRender(jc(d))}catch(e){}
-  if(d.type==='dattinh'){const r=TVX.TH.renderDatTinh(d);d.w=r.w;d.h=r.h}
-  if(tvEditObj){const o=tvEditObj,k=o.w/o.tw;for(const key of Object.keys(o))if(!tvOwn.test(key))delete o[key];for(const key in d)if(!/^(type|w|h)$/.test(key))o[key]=d[key];
+  if(d.type==='dattinh'){const r=tvDatTinh(d);d.w=r.w;d.h=r.h}
+  if(tvEditObj){const o=tvEditObj,k=o.w/o.tw;for(const key of Object.keys(o))if(!tvOwn.test(key))delete o[key];for(const key in d)if(!/^(type|w|h)$/.test(key))o[tvBK(key)]=d[key];
     o.t=d.type;o.tw=d.w;o.th=d.h;o.w=d.w*k;o.h=d.h*k;commit()}
   else tvPlace(d);
 });
 /* ---------- thư viện: chọn loại hình theo môn, có hình xem trước ---------- */
 const tvLib=$('#tvLibDlg');
+/* cách chia nhóm như ToanViet; loại mới của ToanViet chưa có ở đây sẽ tự vào nhóm "Khác" */
+const TV_SGK_NHOM=[['Số và đại số','caygt cotnt trucso hinhps sodops hangdt'],['Hàm số và toạ độ','bangdt oxy conic tieptuyen'],['Hình học','khaitrien catgoc bekhoi tronxoay matcat oxyz'],
+  ['Lượng giác','nuadtron nghiemlg'],['Dãy số, tổ hợp, thống kê','capso pascal dactrung phanbo'],['Chuyên đề','gauss bienhinh dothiG banve laisuat']];
 function tvCats(){
   const G=TVX,cats=[],it=(type,kind,name)=>({type,kind,name});
   const kh=mon=>{const a=[];G.KH.GROUPS.forEach(g=>{if(g[1]===mon)for(const k in g[2])a.push(it('khtn',k,g[2][k][0]))});return a};
@@ -6279,9 +6336,16 @@ function tvCats(){
   cats.push(['Sinh học',[...kh('sinh'),...sg(/Sinh/)]]);
   cats.push(['Tiểu học – Đặt tính',Object.keys(G.TH.DT_KINDS).map(k=>it('dattinh',k,G.TH.DT_KINDS[k][0]))]);
   G.MH.GROUPS.forEach(g=>cats.push(['Tiểu học – '+g[0],Object.keys(g[1]).map(k=>it('minhhoa',k,g[1][k][0]))]));
+  /* thêm ở cuối để số thứ tự các nhóm trên (khung Chèn dùng) không đổi */
+  if(G.HS){const K=G.HS.KINDS,left=new Set(Object.keys(K)),take=(name,ks)=>{const a=ks.filter(k=>left.delete(k)).map(k=>it('dattinh',k,K[k].ten));if(a.length)cats.push([name,a])};
+    for(const[name,ks]of TV_SGK_NHOM)take('SGK – '+name,ks.split(' '));
+    if(G.DT)(cats.find(c=>c[0]==='SGK – Số và đại số')||cats[cats.length-1])[1].push(it('dattinh','dathuc','Đa thức theo cột (cộng, trừ, nhân, chia)'));
+    take('Tiểu học – Hình học theo lớp',[...left].filter(k=>K[k].lop));take('SGK – Khác',[...left]);}
+  if(G.MT)cats.push(['Bấm máy Casio fx-880BTG',Object.keys(G.MT.KINDS).map(k=>it('maytinh',k,G.MT.KINDS[k][0].replace('Bấm máy: ','')))]);
   return cats;
 }
 let tvCatI=0;
+function openTvSgk(){openTvLib(Math.max(0,tvCats().findIndex(c=>c[0].startsWith('SGK'))))}
 function tvLibRender(){
   const cats=tvCats(),L=$('#tvCats'),Gd=$('#tvGrid');L.textContent='';Gd.textContent='';
   cats.forEach((c,i)=>{const b=document.createElement('button');b.type='button';b.textContent=c[0]+' ('+c[1].length+')';b.setAttribute('aria-pressed',i===tvCatI);b.onclick=()=>{tvCatI=i;tvLibRender()};L.append(b)});
@@ -6474,6 +6538,69 @@ $('#tForm').addEventListener('submit',()=>{
   commit();
 });
 
+/* ---------- sửa hình ngay trên bảng: kéo điểm, chọn điểm để dựng nhanh, gợi ý kẻ thêm ----------
+   Dùng thẳng mô-đun kéo điểm của ToanViet Studio (tv/keodiem.js). Mô-đun ấy làm việc với một "đối tượng kiểu ToanViet"
+   { id, type:'plane'|'space', script, … }; ở đây bọc hình tvfig của bảng thành đối tượng như vậy. */
+const feS={zoom:1,ptSel:null},feIds=new WeakMap();let feSeq=0,feCur=null;
+const feKD=window.TVM&&window.TVM.keodiem&&tvOn?window.TVM.keodiem({$,S:feS,msg:t=>toast(t),cur:()=>feCur,commit:()=>commit(),title:()=>{},renderObj:h=>feRender(h),buildProps:()=>requestDraw()}):null;
+const feOn=!!feKD;
+function feWrap(o){
+  let id=feIds.get(o);if(!id)feIds.set(o,id='g'+(++feSeq));
+  return feCur={fig:o,id,type:o.mod,kind:o.tv.kind,get script(){return o.tv.script},set script(v){o.tv.script=v},get tudo(){return o.tv.tudo},_res:tvGet(o).res};
+}
+function feRender(h){const o=h.fig;if(h._view)o.tv._view=h._view;else delete o.tv._view;h._res=tvGet(o).res;requestDraw()}
+/* hình đang được sửa: đúng một hình phẳng / không gian được chọn, không khoá */
+function feTarget(){if(!feOn||tool!=='select'||sel.size!==1)return null;const o=[...sel][0];return o.type==='tvfig'&&!o.lock&&!o.pin?o:null}
+function fePoint(o,n){const q=tvGet(o).res.pts[n];return{x:o.x+q[0]*o.w/o.bw,y:o.y+q[1]*o.h/o.bh}}
+function feHit(p,e){
+  const o=feTarget();if(!o)return null;const pts=tvGet(o).res.pts||{},max=12*(e?touchTol(e):1)/view.s;let best=null,d0=max;
+  for(const n in pts){const q=fePoint(o,n),d=Math.hypot(p.x-q.x,p.y-q.y);if(d<d0){d0=d;best=n}}
+  return best&&{o,name:best};
+}
+function feDown(p,e){
+  const hit=feHit(p,e);if(!hit)return false;
+  feS.zoom=view.s*hit.o.w/hit.o.bw;feKD.pointDrag(e,feWrap(hit.o),null,hit.name);return true;
+}
+const feSelected=o=>feOn?feKD.ptSel(feWrap(o)).slice():[];
+/* chấm tại các điểm: đặc = kéo được, vòng đậm = kéo để đổi thông số, vòng mảnh = điểm dựng (chỉ chọn), cam = đang chọn */
+function feDraw(c){
+  const o=feTarget();if(!o)return;const pts=tvGet(o).res.pts||{},on=feSelected(o),free=new Set();
+  for(const ln of o.tv.script.split('\n')){const m=ln.trim().match(/^([A-Z](?:'{1,2}|_?\d)?)\s*=\s*\(\s*-?[\d.]+\s*,/);if(m)free.add(m[1])}
+  c.save();const r=6/view.s;
+  for(const n in pts){const q=fePoint(o,n),k=on.indexOf(n),drag=free.has(n)||o.tv.tudo;
+    c.beginPath();c.arc(q.x,q.y,k>=0?r*1.5:r,0,7);c.fillStyle=k>=0?'#e8710a':drag?theme.accent:theme.panel;c.globalAlpha=k>=0?1:.85;c.fill();c.globalAlpha=1;
+    c.lineWidth=(drag?2:1.2)/view.s;c.strokeStyle=k>=0?'#e8710a':theme.accent;c.stroke();
+    if(k>=0){c.fillStyle='#fff';c.font='bold '+(11/view.s)+'px '+FONT;c.textAlign='center';c.textBaseline='middle';c.fillText(String(k+1),q.x,q.y+.5/view.s)}}
+  c.restore();
+}
+/* các việc dựng nhanh theo những điểm đang chọn: [[tên, () => các dòng kịch bản]] */
+function feActions(){const o=feTarget();return o?feKD.goiY(feWrap(o)):[]}
+function feApply(o,lines){
+  if(!lines||!lines.length)return;
+  const old=o.tv.script,n=tvGet(o).res.errors.length;o.tv.script=old.replace(/\s+$/,'')+'\n'+lines.join('\n');
+  const err=tvGet(o).res.errors;
+  if(err.length>n){o.tv.script=old;toast('Chưa dựng được: '+err[err.length-1]);return}
+  feS.ptSel=null;commit();requestDraw();
+}
+const feBar=$('#feBar');let feKey='';
+function placeFeBar(){
+  const o=feTarget();if(!o||(drag&&drag.type!=='marquee')){feBar.hidden=true;return}
+  const on=feSelected(o),key=[feIds.get(o),o.tv.script,on.join(),!!o.tv.tudo].join('|');feBar.hidden=false;
+  if(key===feKey)return;feKey=key;feBar.textContent='';
+  const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+  const btn=(text,fn)=>{const b=mk('button','btn',text);b.type='button';b.onclick=fn;feBar.append(b);return b};
+  feBar.append(mk('span','fehint',on.length?'Đang chọn: '+on.join(', '):'Kéo điểm để sửa · nhấp điểm để dựng thêm'));
+  for(const[name,fn]of feActions())btn(name,()=>feApply(o,fn()));
+  if(on.length===2||on.length===3){
+    const inp=mk('input');inp.type='number';inp.min=2;inp.max=8;inp.value=2;inp.dataset.k='parts';inp.setAttribute('aria-label','Số phần bằng nhau');
+    const b=btn(on.length===2?'Chia đoạn '+on.join('')+' thành':'Chia góc '+on.join('')+' thành',()=>feApply(o,feKD.chiaDeu(feWrap(o),Math.round(+inp.value))));b.dataset.k='split';
+    feBar.append(inp,mk('span','','phần'));
+  }
+  if(on.length)btn('Bỏ chọn',()=>{feS.ptSel=null;requestDraw()});
+  const lb=mk('label','fefree'),ck=mk('input');ck.type='checkbox';ck.dataset.k='free';ck.checked=!!o.tv.tudo;
+  ck.onchange=()=>{if(ck.checked)o.tv.tudo=true;else delete o.tv.tudo;commit();requestDraw()};
+  lb.append(ck,mk('span','','Kéo tự do (hoặc giữ Alt)'));feBar.append(lb);
+}
 /* ---------- máy tính khoa học ----------
    Bộ đọc biểu thức riêng (không dùng bộ của đồ thị) vì cần: chế độ độ / radian, giai thừa, C(n,k), A(n,k), log cơ số a,
    căn bậc n, biến Ans, dấu phẩy thập phân kiểu Việt Nam; dựng cây biểu thức để vừa tính vừa viết lại thành công thức. */
@@ -7503,6 +7630,14 @@ function mathInput(inp,{target='calc',onEnter=null}={}){
 }
 for(const id of['rExpr','cTf','cTg','cGf'])mathInput($('#'+id),{target:id==='rExpr'?'graph':'calc',onEnter:id==='rExpr'?()=>$('#rForm').requestSubmit():null});
 if(mathInput($('#cExpr'),{target:'calc',onEnter:()=>calcEnter()}))$('#cLcd').classList.add('mf');
+/* hình "cách bấm máy" Casio fx-880BTG (bộ dựng của ToanViet Studio) cho biểu thức đang gõ; nhấp đúp vào hình để sửa */
+$('#cBam').onclick=()=>{
+  if(!window.MayTinh){toast('Chưa nạp được bộ hướng dẫn bấm máy.');return}
+  const bt=$('#cExpr').value.trim().replace(/√/g,'sqrt').replace(/−/g,'-').replace(/×/g,'*').replace(/÷/g,'/'),goc=CALC.ang==='rad'?'rad':'deg';
+  if(!bt){toast('Gõ biểu thức cần hướng dẫn bấm máy trước đã.');return}
+  const r=window.MayTinh.tinh(bt,{rad:goc==='rad'});
+  if(!r.ok){toast('Chưa hướng dẫn được biểu thức này: '+r.error+'. Giải phương trình, thống kê: chọn mẫu trong ＋ Chèn → Bấm máy Casio.');return}
+  tvPlace(Object.assign(tvNew('maytinh','bamTinh'),{type:'maytinh',bt,goc}));toast('Đã chèn cách bấm máy. Nhấp đúp vào hình để sửa.')};
 /* ---------- xuất ảnh, dán ---------- */
 let exCanvas=null;
 const EXHINT='Nhấn chuột phải (hoặc nhấn giữ trên điện thoại) vào ảnh để lưu, hoặc sao chép rồi dán vào tài liệu.';
@@ -7886,7 +8021,7 @@ $('#mPdf1').onclick=()=>{closePops();exportPDF(false)};
 $('#mPdfAll').onclick=()=>{closePops();exportPDF(true)};
 $('#mTheme').onclick=()=>{const r=document.documentElement,now=r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');r.dataset.theme=now==='dark'?'light':'dark';try{localStorage.setItem('bvt-theme',r.dataset.theme)}catch(_){}closePops()};
 $('#mClear').onclick=()=>{closePops();$('#cDlg').showModal()};
-const APPVER='2.21.0';
+const APPVER='2.23.0';
 $('#aVer').textContent='Phiên bản '+APPVER+(window.desktop?' cho Windows':' (bản web)');
 $('#mAbout').onclick=()=>{closePops();$('#aDlg').showModal()};$('#aClose').onclick=()=>$('#aDlg').close();
 $('#mDelPage').onclick=()=>{closePops();delPage();toast('Đã xoá trang.',UNDO_ACT)};
@@ -11013,7 +11148,7 @@ const insB=popBtn(G3,'<b class="plus">＋</b><span class="tlab">Chèn</span>','C
 const insAnchor=()=>insB.offsetParent?insB:moreB;
 const INS=[
   ['Toán',[['∑','Công thức',()=>openFormula()],['ƒ','Đồ thị hàm số',()=>openGraphTV()],['▦','Bảng biến thiên',()=>openBBTTV()],['±','Bảng xét dấu',()=>openTvo(tvNew('sign'))],
-    ['◩','Miền nghiệm',()=>openTvo(tvNew('region'))],['↔','Trục số, biểu đồ Ven',()=>openTvLib(1)],...(tvOn?[['⬡','Hình phẳng, không gian dựng sẵn',()=>openTv()]]:[]),['🧊','Khối hình kiểu SGK',()=>openTvLib(2)],
+    ['◩','Miền nghiệm',()=>openTvo(tvNew('region'))],['↔','Trục số, biểu đồ Ven',()=>openTvLib(1)],...(tvOn?[['⬡','Hình phẳng, không gian dựng sẵn',()=>openTv()]]:[]),['🧊','Khối hình kiểu SGK',()=>openTvLib(2)],['🧮︎','Hình và bảng theo SGK',()=>openTvSgk()],['⌨','Bấm máy Casio',()=>openTvLib(tvCats().findIndex(c=>c[0].startsWith('Bấm máy')))],
     ['△','Dựng hình động',()=>openGeo()],['◎','Khối tròn xoay',()=>openRev()],['📐','Thước, thước đo góc, compa',()=>togglePop('popInst',insAnchor())],['🧮','Máy tính khoa học',()=>toggleCalc()],['📊','Thống kê – xác suất',()=>openTvLib(3)],['📏','Số đặc trưng mẫu số liệu (từng bước)',()=>openSim(null,'stat')]]],
   ['Các môn',[['📚','Thư viện hình theo môn',()=>openTvLib()],['🔌','Vật lí',()=>openTvLib(4)],['🧪','Hoá học',()=>openTvLib(5)],['🧬','Sinh học',()=>openTvLib(6)],['⚗','Phương trình hoá học',()=>openChem()],
     ['📈','Biểu đồ từ số liệu',()=>openChart()],['⚗︎','Dụng cụ thí nghiệm',()=>openClips()],['🔢','Tiểu học',()=>openTvLib(7)]]],
